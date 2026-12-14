@@ -59,10 +59,20 @@ FORBIDDEN = {
 
 # path -> {term: line pattern that the only acceptable occurrences match}.
 ALLOWED = {
-    # Both explain that the launcher deliberately exports no FreeRDP log-level
-    # override, because at DEBUG FreeRDP logs the OAuth token exchange.
+    # The eitaas.1 entry explains that the launcher deliberately exports no
+    # FreeRDP log-level override, because at DEBUG FreeRDP logs the OAuth
+    # token exchange.
     "docs/eitaas.1": {"WLOG_LEVEL": re.compile(r"deliberately sets no WLOG_LEVEL")},
-    "packaging/remmina/README.md": {"WLOG_LEVEL": re.compile(r"no `WLOG_LEVEL` or `WLOG_FILTER`")},
+    # The WLOG_LEVEL entries explain that the launcher deliberately exports
+    # no FreeRDP log-level override. The CAC entry covers the card-and-reader
+    # configuration section, which names the OpenSC CAC applet/driver and the
+    # literal PKCS #11 object label ("CAC Cert <n>") only because the
+    # discovery label filter must match them; everywhere else the product
+    # vocabulary is "smart card".
+    "packaging/remmina/README.md": {
+        "WLOG_LEVEL": re.compile(r"no `WLOG_LEVEL` or `WLOG_FILTER`"),
+        "CAC": re.compile(r"DoD CAC applet|literal PKCS #11 object"),
+    },
 }
 
 

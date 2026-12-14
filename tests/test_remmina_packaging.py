@@ -1174,6 +1174,37 @@ class SmartcardDiagnosticsTests(unittest.TestCase):
         self.assertIn("G_MESSAGES_DEBUG=remmina eitaas-remmina", (PROJECT_ROOT / "README.md").read_text())
 
 
+
+class Pkcs11DiscoveryBehaviorTests(unittest.TestCase):
+    """Hardware-validated DoD CAC findings (SCR3310, OpenSC 0.27.x, GnuTLS 3.8.x).
+
+    PIV-class tokens hide private key objects until C_Login, so GnuTLS'
+    --list-certs (which pairs certificates with visible private keys) lists
+    empty on a populated card and sign-in ends with discovery-empty before a
+    certificate picker can appear. --list-all-certs lists every certificate;
+    the label filter keeps the picker to authentication certificates.
+    """
+
+    def setUp(self):
+        self.source = (PACKAGE_DIR / "eitaas_smartcard_auth.c").read_text()
+
+    def test_discovery_lists_all_certificates_not_key_paired_only(self):
+        self.assertIn('"--list-all-certs"', self.source)
+        self.assertNotIn('"--list-certs"', self.source)
+
+    def test_label_filter_accepts_cac_identity_certificates(self):
+        self.assertIn('strstr(lower, "cac cert") != NULL', self.source)
+        for keyword in ("piv", "auth", "identity"):
+            self.assertIn(f'strstr(lower, "{keyword}") != NULL', self.source)
+
+    def test_label_filter_excludes_email_certificates(self):
+        # Email signature/encryption certificates are never authentication
+        # credentials; whichever match family a card's labels fall into, an
+        # "email" substring must disqualify them.
+        self.assertIn('strstr(lower, "email") != NULL', self.source)
+        self.assertIn("return match && !email;", self.source)
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fake p11tool for tests/c/test_pkcs11_discovery.c. Mirrors real behaviour:
-# "--list-certs --only-urls TOKEN" prints nothing and exits 1 when the token
+# "--list-all-certs --only-urls TOKEN" prints nothing and exits 1 when the token
 # holds no certificate ("No matching objects found" goes to stderr).
 # FAKE_P11TOOL_MODE selects the scenario. Labels follow OpenSC's pkcs15-piv.c;
 # every value is synthetic.
@@ -17,7 +17,7 @@ case "$1" in
 	*) printf '%s\n%s\n%s\n' "$trust" "$empty" "$piv"; exit 0 ;;
 	esac
 	;;
---list-certs)
+--list-all-certs|--list-certs)
 	token=$3
 	case "$token" in
 	*p11-kit-trust*)

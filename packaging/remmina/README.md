@@ -134,7 +134,7 @@ appends debug lines to `$TMPDIR/remmina_log_file.log`.
 
 Certificate discovery lists every PKCS #11 token, skips p11-kit's trust
 tokens (`model=p11-kit-trust`), and treats a token for which
-`p11tool --list-certs --only-urls` prints no URL and exits non-zero as
+`p11tool --list-all-certs --only-urls` prints no URL and exits non-zero as
 empty (`discovery-token-empty`) rather than as a failure; token-listing
 failures, cancellation, output limits, URL output with a non-zero exit, and a
 tool killed by a signal remain fatal. The complete reason-code table follows;
@@ -148,7 +148,7 @@ the top-level `README.md` and `eitaas(1)` point here for it.
 | `discovery-tool-missing: …` | warning | `p11tool` is not installed (package `gnutls-utils`/`gnutls-bin`); the dialog names the package |
 | `discovery-start (tool=)` | debug | `p11tool` enumeration started on a worker thread |
 | `discovery-token-skipped-trust (count=)` | debug | p11-kit trust tokens (`model=p11-kit-trust`) skipped without a subprocess |
-| `discovery-token-empty (count= last-exit=)` | debug | Tokens where `p11tool --list-certs` printed no URL and exited non-zero (no certificate on that token) |
+| `discovery-token-empty (count= last-exit=)` | debug | Tokens where `p11tool --list-all-certs` printed no URL and exited non-zero (no certificate on that token) |
 | `discovery-finished (tokens= certificates= label-filter kept= dropped=)` | debug | Enumeration done; counts only (`label-filter` is downstream-only) |
 | `discovery-busy` | warning | Another discovery was still running |
 | `discovery-empty: …` | warning | No selectable certificate; the "No usable smart-card authentication certificates" dialog |
@@ -189,6 +189,52 @@ is therefore the only non-terminal authentication path compiled into every
 package; the terminal URL/callback fallback remains refused. Turning SSO-MIB
 back on is a support-matrix change that needs a hardware result and a matching
 update to `docs/supported-platforms.md`, not a packaging tweak.
+
+## Card and reader system configuration
+
+Two system-level conditions can defeat smart-card sign-in on real hardware even
+when the bundle is built and working correctly. Both were found with a DoD-issued dual-applet smart card
+on an SCR3310 reader; neither is a defect in this repository's code.
+
+**USB autosuspend on CCID readers.** The kernel's USB runtime PM suspends CCID
+readers after a short idle (2 s with the stock `60-autosuspend.rules`), and many
+readers do not wake cleanly: pcscd logs `CCID_Receive Card absent or mute` /
+`Card not transacted`, which surfaces as intermittent discovery timeouts and,
+inside an established session, as a dead smart-card redirection tunnel. Note
+that the ccid package's own `92_pcscd_ccid.rules` re-forces
+`ATTR{power/control}="auto"` for every CCID interface, so a udev rule that sorts
+*before* it (`91-...`) silently does not stick and even shows as applying in
+`udevadm test`. A deployment that keeps the reader powered must name its rule
+after the ccid package's, e.g.
+`/etc/udev/rules.d/99-pcsc-reader-usb-power.rules`:
+
+```
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="04e6", ATTR{idProduct}=="5116", TEST=="power/control", ATTR{power/control}="on"
+```
+
+then `udevadm control --reload-rules` and
+`udevadm trigger --action=change --attr-match=idVendor=04e6`.
+
+**Dual-applet card driver binding.** A card hosting both the DoD CAC applet
+set and the PIV applet set matches multiple OpenSC card drivers, and which
+driver binds can alternate *between processes*. Discovery runs `p11tool` twice (token
+enumeration, then per-token certificate listing); when the two processes bind
+different emulations the token serial differs and the strict URL match in the
+second process fails, so the picker reports empty even though the card is
+present and healthy. Pinning the driver order in `/etc/opensc.conf` makes every
+process bind identically:
+
+```
+app default {
+	card_drivers = piv, cac, internal;
+}
+```
+
+Either pinned order works as long as it is fixed; the PIV emulation labels the
+identity certificate "Certificate for PIV Authentication" while the DoD
+CAC emulation uses labels like "CAC Cert <n>" (a literal PKCS #11 object
+name from OpenSC's card driver, quoted only because the label filter must
+match it), so pick the pinned driver together with the label filter below.
 
 ## Licensing and corresponding source
 

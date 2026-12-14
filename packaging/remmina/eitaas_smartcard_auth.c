@@ -418,9 +418,19 @@ static gchar *uri_attribute(const gchar *uri, const gchar *name)
 static gboolean authentication_label(const gchar *label)
 {
 	gchar *lower = g_utf8_strdown(label, -1);
-	gboolean match = strstr(lower, "piv") || strstr(lower, "auth") || strstr(lower, "identity");
+	/* DoD CAC identity certificates are labelled "CAC Cert <n>" by the
+	 * OpenSC CAC emulation: the PIV-authentication-equivalent identity
+	 * certificate (DoD ID CA issuer, GUID subject) carries no "piv" or
+	 * "auth" in its label, so those tokens were filtered to empty and
+	 * sign-in ended with discovery-empty before a certificate could be
+	 * chosen. Accept the CAC family of labels, but never the email
+	 * signature/encryption certificates: they are not authentication
+	 * credentials even though their labels also begin with the card name. */
+	gboolean match = strstr(lower, "piv") != NULL || strstr(lower, "auth") != NULL ||
+	                 strstr(lower, "identity") != NULL || strstr(lower, "cac cert") != NULL;
+	gboolean email = strstr(lower, "email") != NULL;
 	g_free(lower);
-	return match;
+	return match && !email;
 }
 
 static gchar *private_key_selector(const gchar *certificate_uri)
@@ -476,7 +486,18 @@ static GPtrArray *enumerate_certificates(const gchar *tool, GCancellable *cancel
 			stats->trust_skipped++;
 			continue;
 		}
-		const gchar *cert_args[] = { tool, "--list-certs", "--only-urls", token, NULL };
+		/*
+		 * Use --list-all-certs instead of --list-certs: GnuTLS pairs
+		 * --list-certs with certificates that have a visible private key,
+		 * but PIV/CAC private key objects stay hidden until the user logs
+		 * in, so a PIV-class card with valid certificates listed empty and
+		 * the sign-in failed with discovery-empty before the certificate
+		 * picker ever appeared. --list-all-certs lists every certificate
+		 * regardless; the authentication_label() filter below still
+		 * removes non-authentication certificates (email
+		 * signature/encryption and similar).
+		 */
+		const gchar *cert_args[] = { tool, "--list-all-certs", "--only-urls", token, NULL };
 		GPtrArray *certs = command_urls(cert_args, cancellable, &status, error);
 
 		/*
